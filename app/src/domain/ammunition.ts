@@ -52,6 +52,8 @@ export interface ManualLedgerEntry {
 export interface AmmunitionLedgerData {
   trackingStartDate: string;
   permitProfile: {
+    /** 帳簿の名義。印刷・PDFの見出しにだけ使い、未入力なら表示しない。 */
+    ownerName: string;
     certificateNumber: string;
     originalIssueDate: string;
     issueDate: string;
@@ -62,7 +64,7 @@ export interface AmmunitionLedgerData {
   entries: ManualLedgerEntry[];
 }
 
-export const emptyAmmunitionLedger = (): AmmunitionLedgerData => ({ trackingStartDate: "", permitProfile: { certificateNumber: "", originalIssueDate: "", issueDate: "" }, categories: [], firearms: [], productLinks: [], entries: [] });
+export const emptyAmmunitionLedger = (): AmmunitionLedgerData => ({ trackingStartDate: "", permitProfile: { ownerName: "", certificateNumber: "", originalIssueDate: "", issueDate: "" }, categories: [], firearms: [], productLinks: [], entries: [] });
 
 export const entryTypeLabels: Record<LedgerEntryType, string> = {
   opening: "開始残弾",

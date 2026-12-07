@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLedgerRows, getUnpostedConsumption, summarizePurchases } from "./ammunitionLedger";
+import { buildLedgerRows, getUnpostedConsumption, mergeAmmunitionLedger, normalizeAmmunitionLedger, summarizePurchases } from "./ammunitionLedger";
 import { createLedger, createRound, createStoredSession } from "../test/fixtures";
 
 describe("実包台帳の自動反映", () => {
@@ -147,5 +147,21 @@ describe("帳簿区分が未設定の消費", () => {
 
   it("すべて対応済みなら未転記はない", () => {
     expect(getUnpostedConsumption(createLedger(), [createStoredSession({})])).toEqual([]);
+  });
+});
+
+describe("帳簿の名義", () => {
+  it("保存された氏名を読み込み、無い場合は空にする", () => {
+    const data = normalizeAmmunitionLedger({ permitProfile: { ownerName: "山田 太郎", certificateNumber: "第123号" } });
+    expect(data.permitProfile.ownerName).toBe("山田 太郎");
+    expect(normalizeAmmunitionLedger({}).permitProfile.ownerName).toBe("");
+    expect(normalizeAmmunitionLedger({ permitProfile: { ownerName: 42 } }).permitProfile.ownerName).toBe("");
+  });
+
+  it("復元時、この端末の氏名があれば残す", () => {
+    const current = { ...createLedger(), permitProfile: { ownerName: "山田 太郎", certificateNumber: "", originalIssueDate: "", issueDate: "" } };
+    const imported = { ...createLedger(), permitProfile: { ownerName: "別人", certificateNumber: "第999号", originalIssueDate: "", issueDate: "" } };
+    expect(mergeAmmunitionLedger(current, imported).permitProfile.ownerName).toBe("山田 太郎");
+    expect(mergeAmmunitionLedger({ ...current, permitProfile: { ...current.permitProfile, ownerName: "" } }, imported).permitProfile.ownerName).toBe("別人");
   });
 });

@@ -181,7 +181,7 @@ const sessions = [session, ...earlierSessions];
 
 const initialLedger: AmmunitionLedgerData = {
   trackingStartDate: "2026-07-01",
-  permitProfile: { certificateNumber: sample("（説明用）", "DEMO"), originalIssueDate: "2024-04-01", issueDate: "2024-04-01" },
+  permitProfile: { ownerName: sample("山田 太郎（説明用）", "Taro Yamada (demo)"), certificateNumber: sample("（説明用）", "DEMO"), originalIssueDate: "2024-04-01", issueDate: "2024-04-01" },
   categories: [{ id: "trap-shell", name: sample("12番・散", "12 gauge / shot"), family: "shot-shell" }],
   firearms: [firearm],
   productLinks: [{ ammunitionName: "Sample 7.5", categoryId: "trap-shell" }, { ammunitionName: "Practice 24g", categoryId: "trap-shell" }],

@@ -4,6 +4,8 @@
  * 印刷ダイアログに頼らずアプリ内でPDFを組み立てる。
  */
 
+import { downloadGeneratedFile, shareGeneratedFile } from "./fileDownload";
+
 type PrintCapableNavigator = Pick<Navigator, "userAgent" | "platform" | "maxTouchPoints">;
 
 const A4_LANDSCAPE_MM = { width: 297, height: 210 } as const;
@@ -70,19 +72,10 @@ export async function buildLedgerPdfFile(root: HTMLElement, fileName: string): P
 
 /** 共有シートへ渡す。拒否された場合は呼び出し側で再タップを促す。 */
 export async function shareLedgerPdf(file: File): Promise<void> {
-  await navigator.share({ files: [file], title: file.name });
+  await shareGeneratedFile(file);
 }
 
 /** 端末へ保存する。共有シートを使わない環境向け。 */
 export function downloadLedgerPdf(file: File): void {
-  const url = URL.createObjectURL(file);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = file.name;
-  anchor.rel = "noopener";
-  // 一部のブラウザは、DOMに無いリンクや早すぎるrevokeでダウンロードを取りこぼす。
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  downloadGeneratedFile(file);
 }

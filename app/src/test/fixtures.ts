@@ -90,7 +90,7 @@ export function createStoredSession({
 export function createLedger(): AmmunitionLedgerData {
   return {
     trackingStartDate: "2026-07-01",
-    permitProfile: { certificateNumber: "", originalIssueDate: "", issueDate: "" },
+    permitProfile: { ownerName: "", certificateNumber: "", originalIssueDate: "", issueDate: "" },
     categories: [{ id: "trap-shell", name: "12番 トラップ", family: "shot-shell" }],
     firearms: [],
     productLinks: [{ ammunitionName: "Fiocchi TT TWO", categoryId: "trap-shell" }],

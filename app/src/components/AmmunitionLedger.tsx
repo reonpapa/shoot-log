@@ -2,6 +2,8 @@ import { useMemo, useRef, useState, type FormEvent } from "react";
 import { calculateUnitPrice, entryTypeLabels, formatUnitPrice, formatYen, isPurchaseType, type AmmunitionFamily, type AmmunitionLedgerData, type LedgerEntryType } from "../domain/ammunition";
 import { getSessionAmmunitionNames } from "../domain/shooting";
 import { buildLedgerRows, getUnpostedConsumption, summarizePurchases } from "../services/ammunitionLedger";
+import { downloadGeneratedFile, shareGeneratedFile } from "../services/fileDownload";
+import { buildLedgerCsvFile, buildLedgerCsvText } from "../services/ledgerCsv";
 import { buildLedgerPdfFile, canUseBrowserPrint, downloadLedgerPdf, isAbortError, isGestureError, shareLedgerPdf, shouldUseShareSheet } from "../services/ledgerPdf";
 import type { StoredSession } from "../services/storage";
 import "./AmmunitionLedger.css";
@@ -21,7 +23,7 @@ const currentYear = () => String(new Date().getFullYear());
 function categoryTitle(family: AmmunitionFamily): string { return family === "rifle" ? "ライフル実包" : "散弾実包"; }
 
 export function AmmunitionLedger({ data, sessions, ammunitionNames, onChange, onBack }: Props) {
-  const { text } = useLanguage();
+  const { language, text } = useLanguage();
   const [tab, setTab] = useState<"ledger" | "settings">("ledger");
   const [date, setDate] = useState(today());
   const [type, setType] = useState<LedgerEntryType>("acquisition");
@@ -30,6 +32,7 @@ export function AmmunitionLedger({ data, sessions, ammunitionNames, onChange, on
   const [totalAmount, setTotalAmount] = useState("");
   const [pdfState, setPdfState] = useState<"idle" | "working" | "sharing" | "ready" | "failed">("idle");
   const [pdfError, setPdfError] = useState("");
+  const [csvState, setCsvState] = useState<"idle" | "sharing" | "ready">("idle");
   const pdfFileRef = useRef<File | null>(null);
   const printRef = useRef<HTMLDivElement>(null);
   const printable = canUseBrowserPrint(window, navigator);
@@ -47,6 +50,7 @@ export function AmmunitionLedger({ data, sessions, ammunitionNames, onChange, on
   const printableRows = rows.filter((row) => (!printStart || row.date >= printStart) && (!printEnd || row.date <= printEnd));
   const carriedRow = printStart ? rows.filter((row) => row.date < printStart).at(-1) : undefined;
   const pdfFileName = text(`実包管理帳簿_${today().replaceAll("-", "")}.pdf`, `ammunition-ledger_${today().replaceAll("-", "")}.pdf`);
+  const csvFileName = text(`実包管理帳簿_${today().replaceAll("-", "")}.csv`, `ammunition-ledger_${today().replaceAll("-", "")}.csv`);
   const printPeriod = printMode === "all" ? text("全期間", "All dates") : printMode === "year" ? text(`${printYear}年`, printYear) : `${printFrom} – ${printTo}`;
   const latest = rows.at(-1);
   const purchaseYear = printMode === "year" ? printYear : currentYear();
@@ -89,6 +93,23 @@ export function AmmunitionLedger({ data, sessions, ammunitionNames, onChange, on
     }
   }
 
+  /** 表計算ソフト向けにCSVを書き出す。出力範囲はPDFと同じ指定に従う。 */
+  async function saveCsv() {
+    // CSVは組み立てが軽いので毎回作り直し、出力範囲の変更を取りこぼさない。
+    const file = buildLedgerCsvFile(buildLedgerCsvText(printableRows, data, language === "en"), csvFileName);
+    if (!shouldUseShareSheet(navigator, file)) { downloadGeneratedFile(file); setCsvState("idle"); return; }
+    setCsvState("sharing");
+    try {
+      await shareGeneratedFile(file);
+      setCsvState("idle");
+    } catch (error) {
+      if (isAbortError(error) || isGestureError(error)) { setCsvState("ready"); return; }
+      console.error("帳簿CSVの共有に失敗しました。", error);
+      downloadGeneratedFile(file);
+      setCsvState("idle");
+    }
+  }
+
   function addEntry(event: FormEvent) {
     event.preventDefault();
     const amount = Math.floor(Number(quantity));
@@ -108,11 +129,11 @@ export function AmmunitionLedger({ data, sessions, ammunitionNames, onChange, on
   }
 
   return <section className="ammo-ledger">
-    <header className="ammo-ledger-header"><div><p className="eyebrow">AMMUNITION LEDGER</p><h2>{text("実包管理帳簿", "Ammunition ledger")}</h2><p>{text("神奈川県様式に合わせて、受・払・残を記録します。", "Records ammunition received, used, and remaining in the Kanagawa format.")}</p></div><div><button onClick={onBack}>{text("履歴へ戻る", "Back to history")}</button>{printable && <button onClick={() => window.print()}>{text("印刷", "Print")}</button>}<button className="primary-button" disabled={pdfState === "working" || pdfState === "sharing"} onClick={() => void savePdf()}>{pdfState === "working" ? text("PDFを作成中…", "Creating PDF…") : pdfState === "sharing" ? text("共有中…", "Sharing…") : pdfState === "ready" ? text("PDFを共有", "Share PDF") : text("PDFを保存", "Save PDF")}</button></div></header>
+    <header className="ammo-ledger-header"><div><p className="eyebrow">AMMUNITION LEDGER</p><h2>{text("実包管理帳簿", "Ammunition ledger")}</h2><p>{text("神奈川県様式に合わせて、受・払・残を記録します。", "Records ammunition received, used, and remaining in the Kanagawa format.")}</p></div><div><button onClick={onBack}>{text("履歴へ戻る", "Back to history")}</button>{printable && <button onClick={() => window.print()}>{text("印刷", "Print")}</button>}<button className="primary-button" disabled={pdfState === "working" || pdfState === "sharing"} onClick={() => void savePdf()}>{pdfState === "working" ? text("PDFを作成中…", "Creating PDF…") : pdfState === "sharing" ? text("共有中…", "Sharing…") : pdfState === "ready" ? text("PDFを共有", "Share PDF") : text("PDFを保存", "Save PDF")}</button><button disabled={csvState === "sharing"} onClick={() => void saveCsv()}>{csvState === "sharing" ? text("共有中…", "Sharing…") : csvState === "ready" ? text("CSVを共有", "Share CSV") : text("CSVを保存", "Save CSV")}</button></div></header>
     {pdfState === "ready" && <aside className="ammo-warning"><strong>{text("PDFの準備ができました", "The PDF is ready")}</strong><span>{text("「PDFを共有」をもう一度押すと共有メニューが開きます。", "Press Share PDF again to open the share menu.")}</span></aside>}
     {pdfState === "failed" && <aside className="ammo-warning"><strong>{text("PDFを作成できませんでした", "Could not create the PDF")}</strong><span>{text("画面を再読み込みしてからもう一度お試しください。", "Reload the page and try again.")}</span>{pdfError && <span className="ammo-warning-detail">{pdfError}</span>}</aside>}
     <div className="ammo-summary"><article><span>{text("残弾合計", "Total remaining")}</span><strong className={(latest?.totalAfter ?? 0) < 0 ? "negative" : ""}>{latest?.totalAfter ?? 0}<small> {text("発", "shells")}</small></strong></article>{data.categories.map((category) => <article key={category.id}><span>{category.name}</span><strong className={(latest?.balanceAfter[category.id] ?? 0) < 0 ? "negative" : ""}>{latest?.balanceAfter[category.id] ?? 0}<small> {text("発", "shells")}</small></strong></article>)}{unpostedTotal > 0 && <article className="unposted-card"><span>{text("未転記の消費", "Usage not posted")}</span><strong>{unpostedTotal}<small> {text("発", "shells")}</small></strong><small>{text("帳簿区分が未設定の実包", "Ammunition without a category")}</small></article>}<article className="purchase-card"><span>{text(`${purchaseYear}年の購入金額`, `Purchases in ${purchaseYear}`)}</span><strong>{formatYen(purchases.totalAmount)}</strong><small>{purchases.unitPrice === undefined ? text("金額の記録なし", "No amounts recorded") : text(`${purchases.quantity}発・平均 ${formatUnitPrice(purchases.unitPrice)}/発`, `${purchases.quantity} shells · avg ${formatUnitPrice(purchases.unitPrice)}/shell`)}</small></article><article className="purchase-card"><span>{text("平均単価（全期間）", "Average unit price (all time)")}</span><strong>{allPurchases.unitPrice === undefined ? "—" : formatUnitPrice(allPurchases.unitPrice)}</strong><small>{allPurchases.unitPrice === undefined ? text("購入金額を入力すると表示されます", "Shown once purchase amounts are entered") : text(`${allPurchases.quantity}発・${formatYen(allPurchases.totalAmount)}`, `${allPurchases.quantity} shells · ${formatYen(allPurchases.totalAmount)}`)}</small></article></div>
-    <section className="print-range"><strong>{text("PDF出力範囲", "PDF date range")}</strong><label><input checked={printMode === "year"} name="print-mode" type="radio" onChange={() => setPrintMode("year")} />{text("年指定", "Year")}</label><select disabled={printMode !== "year"} value={printYear} onChange={(event) => setPrintYear(event.target.value)}>{yearOptions.map((year) => <option key={year}>{year}</option>)}</select><label><input checked={printMode === "custom"} name="print-mode" type="radio" onChange={() => setPrintMode("custom")} />{text("期間指定", "Custom")}</label><input disabled={printMode !== "custom"} type="date" value={printFrom} onChange={(event) => setPrintFrom(event.target.value)} /><span>–</span><input disabled={printMode !== "custom"} type="date" value={printTo} onChange={(event) => setPrintTo(event.target.value)} /><label><input checked={printMode === "all"} name="print-mode" type="radio" onChange={() => setPrintMode("all")} />{text("全期間", "All dates")}</label><small>{text(`${printableRows.length}件を出力`, `Export ${printableRows.length} entries`)}</small></section>
+    <section className="print-range"><strong>{text("出力範囲（PDF・CSV）", "Export range (PDF / CSV)")}</strong><label><input checked={printMode === "year"} name="print-mode" type="radio" onChange={() => setPrintMode("year")} />{text("年指定", "Year")}</label><select disabled={printMode !== "year"} value={printYear} onChange={(event) => setPrintYear(event.target.value)}>{yearOptions.map((year) => <option key={year}>{year}</option>)}</select><label><input checked={printMode === "custom"} name="print-mode" type="radio" onChange={() => setPrintMode("custom")} />{text("期間指定", "Custom")}</label><input disabled={printMode !== "custom"} type="date" value={printFrom} onChange={(event) => setPrintFrom(event.target.value)} /><span>–</span><input disabled={printMode !== "custom"} type="date" value={printTo} onChange={(event) => setPrintTo(event.target.value)} /><label><input checked={printMode === "all"} name="print-mode" type="radio" onChange={() => setPrintMode("all")} />{text("全期間", "All dates")}</label><small>{text(`${printableRows.length}件を出力`, `Export ${printableRows.length} entries`)}</small></section>
     {(unmapped.length > 0 || unpostedTotal > 0 || noFirearm > 0) && <aside className="ammo-warning"><strong>{text("台帳へ反映するための設定があります", "Some settings are required for ledger entries")}</strong>{unmapped.length > 0 && <span>{text("未分類の実包：", "Uncategorized ammunition: ")}{unmapped.map((name) => { const found = unposted.find((item) => item.ammunitionName === name); return found ? text(`${name}（未転記 ${found.quantity}発）`, `${name} (${found.quantity} shells not posted)`) : name; }).join("、")}</span>}
       {unpostedTotal > 0 && <span className="ammo-warning-strong">{text(`合計 ${unpostedTotal}発の消費が台帳へ反映されていません。帳簿区分を設定すると残弾が再計算されます。`, `${unpostedTotal} shells of usage are missing from the ledger. Assign a category to recalculate the balance.`)}</span>}{noFirearm > 0 && <span>{text(`使用銃未設定の完了セッション：${noFirearm}件`, `Completed sessions without a firearm: ${noFirearm}`)}</span>}<button onClick={() => setTab("settings")}>{text("基本設定を開く", "Open settings")}</button></aside>}
     <nav className="ammo-tabs"><button className={tab === "ledger" ? "selected" : ""} onClick={() => setTab("ledger")}>{text("入出庫・台帳", "Entries & ledger")}</button><button className={tab === "settings" ? "selected" : ""} onClick={() => setTab("settings")}>{text("銃・実包区分の設定", "Firearm & category settings")}</button></nav>
@@ -141,6 +162,7 @@ function LedgerSettings({ data, ammunitionNames, onChange }: { data: AmmunitionL
   function linkProduct(ammunitionName: string, categoryId: string) { onChange({ ...data, productLinks: [...data.productLinks.filter((item) => item.ammunitionName !== ammunitionName), ...(categoryId ? [{ ammunitionName, categoryId }] : [])] }); }
   function deleteCategory(id: string) { if (data.entries.some((item) => item.categoryId === id)) { window.alert(text("台帳行がある実包区分は削除できません。", "A category used by ledger entries cannot be deleted.")); return; } if (window.confirm(text("この実包区分を削除しますか？", "Delete this ammunition category?"))) onChange({ ...data, categories: data.categories.filter((item) => item.id !== id), productLinks: data.productLinks.filter((item) => item.categoryId !== id) }); }
   return <div className="ammo-settings">
+    <section className="ledger-owner"><header><h3>{text("帳簿の名義", "Ledger holder")}</h3><span>{text("印刷・PDFの見出しに入ります", "Printed on the PDF heading")}</span></header><input placeholder={text("例：山田 太郎", "e.g. Taro Yamada")} value={data.permitProfile.ownerName} onChange={(event) => onChange({ ...data, permitProfile: { ...data.permitProfile, ownerName: event.target.value } })} /><p>{text(`氏名はこの端末（とクラウド同期先）だけに保存します。空欄なら見出しに出しません。許可証番号は所持許可管理の「許可証共通情報」から入ります${data.permitProfile.certificateNumber ? `：${data.permitProfile.certificateNumber}` : "（未登録）"}。`, `The name is stored only on this device (and your synced account). Leave it blank to keep it off the heading. The permit number comes from the permit screen${data.permitProfile.certificateNumber ? `: ${data.permitProfile.certificateNumber}` : " (not set)"}.`)}</p></section>
     <section className="tracking-start"><header><h3>{text("台帳開始日", "Ledger start date")}</h3><span>{text("開始日前の射撃履歴は自動転記しません", "Earlier shooting history will not be added automatically")}</span></header><input type="date" value={data.trackingStartDate} onChange={(event) => onChange({ ...data, trackingStartDate: event.target.value })} /><p>{text("この日付の開始残弾を「入出庫・台帳」から登録してください。", "Add the opening balance for this date under Entries & ledger.")}</p></section>
     <section><header><h3>{text("帳簿の実包区分", "Ledger categories")}</h3><span>{text("例：12番・散", "e.g. 12 gauge shotshell")}</span></header><form onSubmit={addCategory}><select value={family} onChange={(event) => setFamily(event.target.value as AmmunitionFamily)}><option value="shot-shell">{text("散弾実包", "Shotshell")}</option><option value="rifle">{text("ライフル実包", "Rifle ammunition")}</option></select><input required placeholder={text("12番・散", "12 gauge shotshell")} value={categoryName} onChange={(event) => setCategoryName(event.target.value)} /><button>{text("＋ 登録", "+ Add")}</button></form><ul>{data.categories.map((item) => <li key={item.id}><span><small>{item.family === "rifle" ? text("ライフル実包", "Rifle ammunition") : text("散弾実包", "Shotshell")}</small><strong>{item.name}</strong></span><button onClick={() => deleteCategory(item.id)}>{text("削除", "Delete")}</button></li>)}</ul></section>
     <section><header><h3>{text("使用銃", "Firearms")}</h3><span>{text("所持許可管理と共通", "Shared with permit management")}</span></header><p className="firearm-management-note">{text("銃の追加・修正・更新期限は、履歴画面上部の「所持許可管理」で行います。", "Add or edit firearms and renewal dates in Firearm permit management above the history.")}</p><ul>{data.firearms.map((item) => <li key={item.id}><span><strong>{item.name}</strong><small>{item.identifier}</small></span></li>)}</ul></section>
@@ -164,9 +186,10 @@ type PrintItem = { kind: "carry"; date: string; balances: Record<string, number>
 function PrintLedger({ data, rows, carryDate, carryBalances, period, printRef }: { data: AmmunitionLedgerData; rows: Rows; carryDate: string; carryBalances?: Record<string, number>; period: string; printRef: React.RefObject<HTMLDivElement | null> }) {
   const categoryChunks = Array.from({ length: Math.ceil(data.categories.length / 3) }, (_, index) => data.categories.slice(index * 3, index * 3 + 3));
   const firearms = new Map(data.firearms.map((item) => [item.id, item]));
+  const ledgerHolder = [data.permitProfile.ownerName.trim() && `氏名：${data.permitProfile.ownerName.trim()}`, data.permitProfile.certificateNumber.trim() && `許可証番号：${data.permitProfile.certificateNumber.trim()}`].filter(Boolean).join("　");
   const items: PrintItem[] = [...(carryDate && carryBalances ? [{ kind: "carry" as const, date: carryDate, balances: carryBalances }] : []), ...rows.map((row) => ({ kind: "entry" as const, row }))];
   const rowPages = Array.from({ length: Math.max(1, Math.ceil(items.length / 12)) }, (_, index) => items.slice(index * 12, index * 12 + 12));
-  return <div className="print-ledger" ref={printRef}>{categoryChunks.flatMap((categories, categoryPage) => rowPages.map((pageItems, rowPage) => <section className="print-page" key={`${categoryPage}-${rowPage}`}><div className="print-title"><h1>実包管理帳簿</h1><span>{period}</span></div><table><thead><tr><th rowSpan={3}>年</th><th rowSpan={3}>月</th><th rowSpan={3}>日</th><th rowSpan={3}>使用銃<br />（銃番号等）</th><th rowSpan={3}>適用</th>{categories.map((item) => <th colSpan={3} key={item.id}>{categoryTitle(item.family)}<br />適合実包（{item.name}）</th>)}<th rowSpan={3}>残弾合計<br />（個）</th></tr><tr>{categories.map((item) => <th colSpan={3} key={item.id}>受　　払　　残</th>)}</tr><tr>{categories.flatMap((item) => [<th key={`${item.id}-in`}>受</th>, <th key={`${item.id}-out`}>払</th>, <th key={`${item.id}-balance`}>残</th>])}</tr></thead><tbody>{pageItems.map((item) => {
+  return <div className="print-ledger" ref={printRef}>{categoryChunks.flatMap((categories, categoryPage) => rowPages.map((pageItems, rowPage) => <section className="print-page" key={`${categoryPage}-${rowPage}`}><div className="print-title"><h1>実包管理帳簿</h1>{ledgerHolder && <span className="print-owner">{ledgerHolder}</span>}<span>{period}</span></div><table><thead><tr><th rowSpan={3}>年</th><th rowSpan={3}>月</th><th rowSpan={3}>日</th><th rowSpan={3}>使用銃<br />（銃番号等）</th><th rowSpan={3}>適用</th>{categories.map((item) => <th colSpan={3} key={item.id}>{categoryTitle(item.family)}<br />適合実包（{item.name}）</th>)}<th rowSpan={3}>残弾合計<br />（個）</th></tr><tr>{categories.map((item) => <th colSpan={3} key={item.id}>受　　払　　残</th>)}</tr><tr>{categories.flatMap((item) => [<th key={`${item.id}-in`}>受</th>, <th key={`${item.id}-out`}>払</th>, <th key={`${item.id}-balance`}>残</th>])}</tr></thead><tbody>{pageItems.map((item) => {
     if (item.kind === "carry") {
       const [year, month, day] = item.date.split("-");
       const total = Object.values(item.balances).reduce((sum, value) => sum + value, 0);

@@ -96,7 +96,7 @@ export function OperationManual() {
         <h3>{text("操作マニュアル", "Operation manual")}</h3>
         <p>{text("インストールから射撃入力、分析、実包管理、バックアップまでを画像付きで説明します。", "Covers installation, score entry, analysis, ammunition, permits, and backup.")}</p>
       </div>
-      <strong>{text("PDF・全19ページ", "PDF · 19 pages")}</strong>
+      <strong>{text("PDF・全22ページ", "PDF · 22 pages")}</strong>
     </div>
     {usesShareSheet ? <button
         className="operation-manual-download"

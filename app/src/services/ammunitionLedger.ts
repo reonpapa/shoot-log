@@ -34,7 +34,7 @@ export function normalizeAmmunitionLedger(value: unknown): AmmunitionLedgerData 
     return [{ id: item.id, date: item.date, type: item.type as LedgerEntryType, categoryId: item.categoryId, quantity: Math.floor(item.quantity), ...(totalAmount === undefined ? {} : { totalAmount }), application: item.application, createdAt: item.createdAt, ...(isString(item.firearmId) && firearmIds.has(item.firearmId) ? { firearmId: item.firearmId } : {}) }];
   }) : [];
   const profile = isRecord(value.permitProfile) ? value.permitProfile : {};
-  const permitProfile = { certificateNumber: isString(profile.certificateNumber) ? profile.certificateNumber : "", originalIssueDate: isString(profile.originalIssueDate) ? profile.originalIssueDate : "", issueDate: isString(profile.issueDate) ? profile.issueDate : "" };
+  const permitProfile = { ownerName: isString(profile.ownerName) ? profile.ownerName : "", certificateNumber: isString(profile.certificateNumber) ? profile.certificateNumber : "", originalIssueDate: isString(profile.originalIssueDate) ? profile.originalIssueDate : "", issueDate: isString(profile.issueDate) ? profile.issueDate : "" };
   return { trackingStartDate: isString(value.trackingStartDate) ? value.trackingStartDate : "", permitProfile, categories, firearms, productLinks, entries };
 }
 
@@ -202,5 +202,5 @@ export function mergeAmmunitionLedger(current: AmmunitionLedgerData, imported: A
   imported.entries.forEach((item) => entries.set(item.id, item));
   const links = new Map(current.productLinks.map((item) => [item.ammunitionName, item]));
   imported.productLinks.forEach((item) => links.set(item.ammunitionName, item));
-  return { trackingStartDate: current.trackingStartDate || imported.trackingStartDate, permitProfile: current.permitProfile.certificateNumber ? current.permitProfile : imported.permitProfile, categories: [...categories.values()], firearms: [...firearms.values()], productLinks: [...links.values()], entries: [...entries.values()] };
+  return { trackingStartDate: current.trackingStartDate || imported.trackingStartDate, permitProfile: current.permitProfile.certificateNumber ? { ...current.permitProfile, ownerName: current.permitProfile.ownerName || imported.permitProfile.ownerName } : { ...imported.permitProfile, ownerName: current.permitProfile.ownerName || imported.permitProfile.ownerName }, categories: [...categories.values()], firearms: [...firearms.values()], productLinks: [...links.values()], entries: [...entries.values()] };
 }
